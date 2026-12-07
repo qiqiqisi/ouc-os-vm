@@ -449,11 +449,50 @@ copyinstr(pagetable_t pagetable, char *dst, uint64 srcva, uint64 max)
 // that was lazily allocated in sys_sbrk().
 // returns 0 if va is invalid or already mapped, or if
 // out of physical memory, and physical address if successful.
+
 uint64
 vmfault(pagetable_t pagetable, uint64 va, int read)
 {
-  return 0;
+  struct proc *p = myproc();
+  uint64 va0;
+  char *mem;
+  pte_t *pte;
+
+  // read 参数目前不需要区分读写权限
+  (void)read;
+
+  // 判断故障地址是否合法
+  if(va >= p->sz || va >= USYSCALL)
+    return 0;
+
+  // 获取虚拟地址所在页面的起始地址
+  va0 = PGROUNDDOWN(va);
+
+  // 检查是否已经存在有效映射
+  pte = walk(pagetable, va0, 0);
+  if(pte != 0 && (*pte & PTE_V))
+    return 0;
+
+  // 分配一个物理页面
+  mem = kalloc();
+  if(mem == 0)
+    return 0;
+
+  // 初始化物理页面，防止暴露旧数据
+  memset(mem, 0, PGSIZE);
+
+  // 建立虚拟地址到物理地址的映射
+  if(mappages(pagetable, va0, PGSIZE,
+              (uint64)mem,
+              PTE_R | PTE_W | PTE_U) != 0){
+    kfree(mem);
+    return 0;
+  }
+
+  // 返回新分配物理页面的地址
+  return (uint64)mem;
 }
+
 
 int
 ismapped(pagetable_t pagetable, uint64 va)

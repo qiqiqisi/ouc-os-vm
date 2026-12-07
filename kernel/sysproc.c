@@ -36,20 +36,48 @@ sys_wait(void)
   return kwait(p);
 }
 
+
 uint64
 sys_sbrk(void)
 {
   uint64 addr;
   int n;
+  int type;
+  struct proc *p = myproc();
 
+  // 获取申请的内存大小和分配模式
   argint(0, &n);
-  addr = myproc()->sz;
+  argint(1, &type);
 
-  if(growproc(n) < 0)
+  addr = p->sz;
+
+  // 避免用户内存覆盖 USYSCALL 等保留页面
+  if(n > 0 && (p->sz > USYSCALL ||
+      (uint64)n > USYSCALL - p->sz))
     return -1;
+
+  if(type == SBRK_EAGER){
+    // 传统方式：立即分配物理页面
+    if(growproc(n) < 0)
+      return -1;
+
+  } else if(type == SBRK_LAZY){
+    // 延迟分配：只扩大虚拟地址空间
+    if(n > 0){
+      p->sz += n;
+    } else if(n < 0){
+      // 缩小地址空间时，释放已有物理页面
+      if(growproc(n) < 0)
+        return -1;
+    }
+
+  } else {
+    return -1;
+  }
 
   return addr;
 }
+
 
 uint64
 sys_pause(void)
