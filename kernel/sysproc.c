@@ -110,9 +110,52 @@ sys_vmprint(void)
 }
 
 // TODO: print pte\pa pages\offset\PA for the given virtual address.
+// Print PTE, physical page, offset and PA.
 uint64
 sys_vmlookup(void)
 {
-    //struct proc *p = myproc(); 
+  struct proc *p = myproc();
+  uint64 va;
+  pte_t *pte;
+  uint64 pa_page;
+  uint64 offset;
+  uint64 pa;
+
+  // Get the virtual address from user space.
+  argaddr(0, &va);
+
+  printf("=== OUC uvmlookup ===\n");
+  printf("query VA : 0x%lx\n", va);
+
+  // Check whether the virtual address is valid.
+  if(va >= MAXVA){
+    printf("VA 0x%lx: not mapped\n", va);
     return 0;
+  }
+
+  // Find the corresponding page table entry.
+  pte = walk(p->pagetable, va, 0);
+
+  // Check whether the page is mapped and accessible by user.
+  if(pte == 0 || (*pte & PTE_V) == 0 || (*pte & PTE_U) == 0){
+    printf("VA 0x%lx: not mapped\n", va);
+    return 0;
+  }
+
+  // Extract the physical page address.
+  pa_page = PTE2PA(*pte);
+
+  // Calculate the offset within the page.
+  offset = va & (PGSIZE - 1);
+
+  // Calculate the final physical address.
+  pa = pa_page + offset;
+
+  printf("VA : 0x%lx\n", va);
+  printf("PTE : 0x%lx\n", *pte);
+  printf("PA page : 0x%lx\n", pa_page);
+  printf("offset : 0x%lx\n", offset);
+  printf("PA : 0x%lx\n", pa);
+
+  return 0;
 }
